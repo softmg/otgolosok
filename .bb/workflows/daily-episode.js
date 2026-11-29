@@ -900,7 +900,9 @@ if (!skipBuildToPublish) {
       arch.planType === "creative"
         ? `1. Проверь на диске ${dailyDir}/plan.json (type === "creative"), ${runDir}/visual-material.json (ok===true, covered>=3, result.score>=7, result.distinctSubjects>=3; поля score/distinctSubjects лежат в result, верхнеуровневые дубли не требуются), ${runDir}/script.json, ${workDir}/script.json, ${workDir}/auto-prepared.json и ${workDir}/script-review.json.`
         : `1. Проверь на диске ${dailyDir}/plan.json (type === "normal"), ${runDir}/visual-material.json (ok===true, covered>=3, result.score>=7, result.distinctSubjects>=3; поля score/distinctSubjects лежат в result, верхнеуровневые дубли не требуются) и ${runDir}/script.json. Для normal каталог ${workDir}/ не требуется по STATE-02.`,
-      `2. Запусти детерминированный pre-gate: node scripts/episode-pregate.mjs ${arch.planType === "creative" ? workDir : runDir} --mode ${arch.planType} --allow-missing-preproduction-input`,
+      arch.planType === "creative"
+        ? `2. Запусти детерминированный pre-gate: node scripts/episode-pregate.mjs ${workDir} --mode creative --allow-missing-preproduction-input (учти: shots.json собирается на следующем шаге Phase 4 early:attempt-1, поэтому единственный блокер MISSING_FILE для shots.json отражай в pregateOk=false и blockers, но НЕ снижай из-за него verified, если все 6 файлов из п.1, media/, rights.json, source.json, factcheck.md и проверки script.json/caption-groups.json без блокеров).`
+        : `2. Запусти детерминированный pre-gate: node scripts/episode-pregate.mjs ${runDir} --mode normal --allow-missing-preproduction-input`,
       "3. Верни точный статус (verified, visualMaterialOk, scriptPresent, pregateOk, blockers) через bb_workflow_result.",
     ].join("\n"),
     {
