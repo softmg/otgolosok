@@ -200,9 +200,10 @@ export const meta = {
   },
   phases: [
     { title: "Preflight & Infra Gate", detail: "YouTube OAuth, слот, проверка Chromium/viewer и независимая сверка" },
-    { title: "Episode Architect", detail: "Read-only выбор кандидата, быстрая разведка фото и единый episode-brief.json" },
-    { title: "Parallel Asset Production", detail: "Fail-fast Media Gate (photo-search + ensureVisualMaterial) -> parallel(Researcher + Scriptwriter)" },
-    { title: "Pre-Gate & Cross-Family Review", detail: "Детерминированный pre-gate, --phase early и кросс-семейный ревьювер" },
+    { title: "Plan & Candidate Selection", detail: "Штатный plan-only отбор кандидата без ограничения 3–5-минутного бюджета архитектора" },
+    { title: "Episode Architect", detail: "Read-only проверка готового плана, быстрая разведка фото и единый episode-brief.json" },
+    { title: "Parallel Asset Production", detail: "Fail-fast Media Gate (Commons -> PastVu API + ensureVisualMaterial) -> parallel(Researcher + Scriptwriter)" },
+    { title: "Pre-Gate & Cross-Family Review", detail: "Детерминированный pre-gate, SAFE-контроль, --phase early и кросс-семейный ревьювер" },
     { title: "Locked Render & Audit", detail: "Замороженный контент: ElevenLabs v4, measured-frame, MP4, creative/promo-review и audio-qc" },
     { title: "Final Gate", detail: "Кросс-семейная дисковая сверка SHA-256, квитанций и чистоты scripts/" },
     { title: "Scheduled YouTube Publish", detail: "Отложенная загрузка (private + publishAt) и независимая проверка readback" },
@@ -656,7 +657,62 @@ let phase2 = {
 };
 
 if (!skipBuildToPublish) {
-  // ==================== PHASE 2: EPISODE ARCHITECT ====================
+  // ==================== PHASE 2: PLAN & CANDIDATE SELECTION ====================
+  phase("Plan & Candidate Selection");
+
+  const planSelectSchema = {
+    type: "object",
+    required: ["ok", "hasProposal", "planType", "summary"],
+    additionalProperties: false,
+    properties: {
+      ok: { type: "boolean" },
+      hasProposal: { type: "boolean" },
+      planType: { enum: ["normal", "creative"] },
+      placeId: { type: "string", nullable: true },
+      placeName: { type: "string", nullable: true },
+      walkShareUrl: { type: "string", nullable: true },
+      codeBug: codeBugSchema,
+      summary: { type: "string" },
+    },
+  };
+
+  const planSelectRun = await runRole(
+    "light",
+    "plan:select-candidate",
+    [
+      `Задача Plan & Candidate Selection в ${creativeRoot} для даты ${date}.`,
+      "Правила этапа: [STATE-01](../../docs/instructions/episode-state.md#state-01), [OPS-01](../../docs/instructions/operations.md#ops-01), [ORCH-01](../../docs/instructions/orchestration.md#orch-01).",
+      COMMON_RULES,
+      "",
+      `1. Проверь ${dailyDir}/plan.json. Если файл уже существует и содержит непустой plan.proposal (id, name, walk.url, recommended===true) — НЕ перезапускай отбор, сразу верни hasProposal: true и метаданные выбранного кандидата.`,
+      `2. Если ${dailyDir}/plan.json отсутствует или не содержит plan.proposal — запусти синхронно до полного завершения штатный локальный отбор:`,
+      `   npm run tomorrow -- --local --date ${date} --plan-only`,
+      "   Не обрывай резервный проход по общему пулу (selection-pool) раньше времени: эта фаза выделена специально, чтобы Episode Architect получил готовый plan.json с plan.proposal.",
+      `3. После завершения проверь ${dailyDir}/plan.json на диске: убедись, что plan.proposal заполнен и соответствует формату (normal/creative).`,
+      "4. Баг scripts/*.mjs передай через codeBug по [ORCH-01](../../docs/instructions/orchestration.md#orch-01). Не меняй scripts/*.mjs.",
+      "5. Верни итог через bb_workflow_result.",
+    ].join("\n"),
+    {
+      phase: "Plan & Candidate Selection",
+      schema: planSelectSchema,
+    },
+  );
+  const planSelect = planSelectRun.value;
+
+  if (hasRealCodeBug(planSelect.codeBug)) {
+    return blockedResult("plan-selection", "code_bug", `Баг конвейера на этапе Plan & Candidate Selection: ${planSelect.codeBug.symptom}`, {
+      codeBug: planSelect.codeBug,
+    });
+  }
+  if (!planSelect.ok || !planSelect.hasProposal) {
+    return blockedResult(
+      "plan-selection",
+      "candidate_unfit",
+      `Отбор кандидата не завершился готовым plan.proposal: ${planSelect.summary}`,
+    );
+  }
+
+  // ==================== PHASE 3: EPISODE ARCHITECT ====================
   phase("Episode Architect");
 
   const architectSchema = {
@@ -687,15 +743,15 @@ if (!skipBuildToPublish) {
       COMMON_RULES,
       "",
       "Задача Episode Architect (3–5 минут): [STATE-01](../../docs/instructions/episode-state.md#state-01), [STATE-02](../../docs/instructions/episode-state.md#state-02), [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [OPS-01](../../docs/instructions/operations.md#ops-01).",
-      `1. Убедись, что ${dailyDir}/plan.json существует. Если plan.json ещё нет — запусти синхронно штатный локальный отбор: npm run tomorrow -- --local --date ${date} --plan-only (PROMO_CREATIVE_WEEKDAYS; OPS-01, STATE-01 и ORCH-01).`,
+      `1. Прочитай готовый ${dailyDir}/plan.json с plan.proposal, подготовленный на фазе Plan & Candidate Selection (STATE-01, OPS-01). НЕ запускай повторный отбор npm run tomorrow --plan-only внутри архитектора; если plan.proposal отсутствует, верни readyToProduce: false.`,
       `2. Проверь текущее состояние на диске:`,
       `   - assetsAlreadyReady: существует ли валидный ${runDir}/visual-material.json (ok===true, result.score>=7, result.distinctSubjects>=3, covered>=3) и все фото на диске с SHA-1;`,
       `   - scriptAlreadyReady: существует ли валидный ${runDir}/script.json (для normal проверяй целостность и привязку через node scripts/episode-pregate.mjs ${runDir} --mode normal --allow-missing-preproduction-input, НЕ сравнивай сырой sha256 файла с каноническим scriptSha256; если pregate ok===true или ${runDir}/preproduction-early.json уже ok===true, ставь scriptAlreadyReady: true и не перезаписывай одобренный/озвученный сценарий; для creative: ${workDir}/script.json + ${workDir}/auto-prepared.json + принятый ${workDir}/script-review.json).`,
-      `3. До производства проверь фото кандидата по [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [VIS-02](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-02), [VIS-04](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-04). Используй быстрый батчевый поиск node scripts/photo-search.mjs --geo "<lat>,<lon>" --wiki-page "<ru/en статья>" --category "<Commons категория>" --query "<запрос>" --max-commons-requests 4 --out ${dailyDir}/architect-research/photo-scout.json (ищет сразу в PastVu, Commons, TinyFish web-архивах и Openverse; оставляй Media Hunter >= 10 запросов Commons; по VIS-04 PastVu подходит и жёсткого фильтра по лицензии нет). Если пакет места непригоден и ни PastVu, ни Commons, ни TinyFish, ни Openverse не позволяют его собрать — верни candidateUnfit: true.`,
+      `3. До производства проверь фото кандидата по [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [VIS-02](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-02), [VIS-04](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-04). Используй быстрый батчевый поиск node scripts/photo-search.mjs --geo "<lat>,<lon>" --wiki-page "<ru/en статья>" --category "<Commons категория>" --query "<запрос>" --max-commons-requests 4 --out ${dailyDir}/architect-research/photo-scout.json (приоритет #1 — Wikimedia Commons с открытыми карточками без 403/тайм-аутов, приоритет #2 для архивов — PastVu API по --geo/--pastvu-cid; оставляй Media Hunter >= 10 запросов Commons). Если пакет места непригоден и ни Commons, ни PastVu, ни TinyFish, ни Openverse не позволяют его собрать — верни candidateUnfit: true.`,
       `4. Запиши единый контракт для команды производства в ${briefPath} (JSON):`,
       "   - date, planType, placeId, placeName, walkShareUrl, routeFallbackRequired (boolean);",
       "   - hookAngle (сильный факт + чёткое обещание), keyFacts (список подтверждённых фактов с ссылками на источники), forbiddenClaims;",
-      "   - mediaPlan (фото места и иллюстрации по VIS-01/VIS-02/VIS-04, включая конкретные статьи Wikipedia, категории Commons и поисковые запросы для photo-search.mjs);",
+      "   - mediaPlan (фото места и иллюстрации по VIS-01/VIS-02/VIS-04, включая конкретные статьи Wikipedia, категории Commons, координаты/CID для PastVu API и поисковые запросы для photo-search.mjs);",
       "   - finalePlan (старт, целевая остановка, вопрос по [PACK-03](../../../otgolosok-shorts/assets/promo-review/packaging.md#pack-03)).",
       "5. Баг scripts/*.mjs передай через codeBug по [ORCH-01](../../docs/instructions/orchestration.md#orch-01).",
       "6. Верни структурированный итог через bb_workflow_result.",
@@ -787,22 +843,25 @@ if (!skipBuildToPublish) {
           "visual",
           "assets:media-hunter",
           [
-            "Правила этапа: [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [VIS-02](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-02), [VIS-04](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-04), [STATE-02](../../docs/instructions/episode-state.md#state-02).",
+            "Правила этапа: [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [VIS-02](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-02), [VIS-03](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-03), [VIS-04](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-04), [STATE-02](../../docs/instructions/episode-state.md#state-02), [STATE-03](../../docs/instructions/episode-state.md#state-03).",
             `Роль: Media & Rights Hunter (ранний визуальный гейт до Researcher/Scriptwriter). Рабочий каталог: ${creativeRoot}. Дата: ${date}. Тип: ${arch.planType}.`,
             `Контракт выпуска: прочитай ${briefPath}.`,
             COMMON_RULES,
             "",
             "ЗОНА ВЛАДЕНИЯ (трогай ТОЛЬКО медиа, реестр прав и визуальную часть брифа):",
-            `- ${arch.planType === "creative" ? `${workDir}/media/ и ${workDir}/rights.json` : `${runDir}/prepared.json (только stops[0].photos) и кэш фото`}`,
+            `- ${arch.planType === "creative" ? `${workDir}/media/ и ${workDir}/rights.json` : `${runDir}/prepared.json (только stops[0].photos, storyPhotoFraming, storyCutFraming, storyCoverPhotoPosition) и кэш фото`}`,
             `- ${dailyDir}/operator-research/commons-search.json`,
+            `- ${runDir}/evidence/source-cards/ (сохранённые API-карточки источников PastVu и др.)`,
             `- ${briefPath} (только уточнение visualBeatNotes / адаптированных формулировок битов под реально найденные фото)`,
             "",
             "Задача:",
-            `1. Используй штатный батчевый поисковик node scripts/photo-search.mjs --geo "<lat>,<lon>" --wiki-page "<статья>" --category "<Commons категория>" --query "<запрос>" --max-commons-requests 10 --out ${dailyDir}/operator-research/commons-search.json (обходит PastVu по координатам, статьи Wikipedia, подкатегории Commons батчами до 50 файлов/запрос, TinyFish search->fetch для редких чертежей/гравюр и Openverse; по VIS-04 PastVu и веб-архивы подходят, жёсткого ограничения на CC/PD-лицензии нет, соблюдай лимит Commons <= 15 запросов с учётом архитектора).`,
+            `1. Используй штатный батчевый поисковик node scripts/photo-search.mjs --geo "<lat>,<lon>" --wiki-page "<статья>" --category "<Commons категория>" --query "<запрос>" --max-commons-requests 10 --save-cards ${runDir}/evidence/source-cards --out ${dailyDir}/operator-research/commons-search.json (также доступен точечный запрос --pastvu-cid "<cid1,cid2>").`,
+            "   ПРИОРИТЕТ ИСТОЧНИКОВ: (1) Wikimedia Commons (PD / CC0 / CC BY / CC BY-SA — стабильно открываются у внешнего аудитора без 403 и тайм-аутов); (2) PastVu API (--geo / --pastvu-cid) для архивных видов — обязательно сохраняй JSON-карточку photo.giveForPage через --save-cards, указывай реального фотографа из author/source (не подменяй его ником загрузившего) и записывай sourceCard + sourceCardSha256 в объект фото в prepared.json; (3) Openverse / веб-архивы. Избегай сайтов с 403 (например mos.ru), если есть открытый аналог в Commons или PastVu API.",
             "2. Скачай оригиналы/превью, проверь их глазами (без чужих водяных знаков и ТВ-логотипов; у PastVu при необходимости срезай нижнюю плашку waterh), заполни rights.json (или stops[0].photos), сохрани реальные SHA-1/SHA-256 и sourceUrl по VIS-04 и STATE-02.",
-            "3. Прогони штатный ensureVisualMaterial (до 2 попыток), если visual-material.json ещё не готов. Если на 1-й попытке собрано >= 3 разных фото места и >= 4 различимых сюжетов/архивов, но исходный «слепой» proposal из select-walk.mjs упёрся в 1–2 бита без фото — добери архив через PastVu/Commons/веб-источники и при необходимости честно адаптируй фокус битов в episode-brief.json (строго на тех же facts из plan.json, без выдумок и подмен по VIS-01/VIS-02), затем выполни 2-ю попытку ensureVisualMaterial.",
-            "4. Если и после документированного поиска по PastVu + Commons + Wikipedia + Openverse пакет не проходит ensureVisualMaterial или не набирает >= 3 разных фото места по VIS-02 — верни candidateUnfit: true (Researcher и Scriptwriter тогда не запустятся).",
-            "5. script.json, factcheck.md и scripts/*.mjs вне зоны владения (ORCH-01). Верни результат через bb_workflow_result.",
+            "3. SAFE-КАДРИРОВАНИЕ ПО VIS-03 ДО АУДИТА: при выборе фото и заполнении storyPhotoFraming/storyCutFraming: (a) на первый план shot-0 (0–3 с) не ставь широкоформатное фото с главным вертикальным объектом у самого верхнего края (при fit:'cover' вершина попадает под верхнюю маску Shorts 0–14% высоты); (b) на cover-кропах сдвигай главный предмет левее правой колонки кнопок Shorts (в зону X 4–78% кадра с учётом максимального scaleTo, вне правой маски 84–100%).",
+            "4. Прогони штатный ensureVisualMaterial (до 2 попыток), если visual-material.json ещё не готов. Если на 1-й попытке собрано >= 3 разных фото места и >= 4 различимых сюжетов/архивов, но исходный «слепой» proposal из select-walk.mjs упёрся в 1–2 бита без фото — добери архив через Commons/PastVu API и при необходимости честно адаптируй фокус битов в episode-brief.json (строго на тех же facts из plan.json, без выдумок и подмен по VIS-01/VIS-02), затем выполни 2-ю попытку ensureVisualMaterial.",
+            "5. Если и после документированного поиска по Commons + PastVu API + Wikipedia + Openverse пакет не проходит ensureVisualMaterial или не набирает >= 3 разных фото места по VIS-02 — верни candidateUnfit: true (Researcher и Scriptwriter тогда не запустятся).",
+            "6. script.json, factcheck.md и scripts/*.mjs вне зоны владения (ORCH-01). Верни результат через bb_workflow_result.",
           ].join("\n"),
           { phase: "Parallel Asset Production", schema: mediaSchema },
         );
@@ -997,7 +1056,7 @@ if (!skipBuildToPublish) {
         `3. Собери/исправь пакет в data/daily/${date}/ и data/work/auto-${date}/ по [STATE-02](../../docs/instructions/episode-state.md#state-02), [STATE-03](../../docs/instructions/episode-state.md#state-03), соблюдая [ORCH-01](../../docs/instructions/orchestration.md#orch-01).`,
         "4. Запусти pre-gate по VERIFY-01:",
         `   node scripts/episode-pregate.mjs ${targetDir} --mode ${arch.planType}`,
-        "   Устрани блокеры штатного pre-gate по [VERIFY-01](../../docs/instructions/verification.md#verify-01); речь и имена сверяй с [EDIT-01](../../../otgolosok-shorts/assets/promo-review/editorial.md#edit-01), изображения с [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [VIS-02](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-02), [VIS-04](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-04).",
+        "   Устрани блокеры и предупреждения SAFE-кадрирования штатного pre-gate по [VERIFY-01](../../docs/instructions/verification.md#verify-01) и [VIS-03](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-03); речь и имена сверяй с [EDIT-01](../../../otgolosok-shorts/assets/promo-review/editorial.md#edit-01), изображения с [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [VIS-02](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-02), [VIS-04](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-04). Перед composed-frame проверь глазами mobile-ui/sheet-*.jpg: на shot-0 (0–3 с) верх значимого объекта не должен заходить под верхнюю маску Shorts, а на всех планах предмет должен оставаться левее правой маски кнопок Shorts (X ≤ 78% с учётом scaleTo).",
         `5. После зелёного pre-gate запусти штатную команду; бюджет и основания повтора определяет [ORCH-02](../../docs/instructions/orchestration.md#orch-02):`,
         arch.planType === "creative"
           ? `   node --env-file-if-exists=${shortsRoot}/.env --env-file-if-exists=${creativeRoot}/../otgolosok/.env scripts/preproduction-review.mjs ${workDir} --phase early`

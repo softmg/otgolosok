@@ -19,6 +19,7 @@ async function run(config = {}) {
   }
   if(label==='preflight:oauth-and-infra' || label==='preflight:retry-worker') return {infraOk:true,summary:'fixture'};
   if(label.startsWith('preflight:verify-disk')) return {verified:true,infraOk:true,slotFree:true,alreadyBuilt:config.alreadyBuilt||false,alreadyPublished:false,reason:'fixture'};
+  if(label==='plan:select-candidate') return {ok:true,hasProposal:true,planType:config.type||'normal',placeId:'osm:node:1',placeName:'fixture',walkShareUrl:'https://otgolosok.online/walk?share=fixture',codeBug:{},summary:'fixture'};
   if(label==='architect:episode-brief') return {readyToProduce:true,planType:config.type||'normal',placeName:'fixture',assetsAlreadyReady:false,scriptAlreadyReady:false,candidateUnfit:false,codeBug:{},summary:'fixture'};
   if(label==='assets:researcher') return {ok:true,sourcesCount:3,summary:'fixture'};
   if(label==='assets:media-hunter') return {ok:true,distinctPlacePhotos:3,commonsRequestsUsed:1,summary:'fixture'};
@@ -221,16 +222,44 @@ for (const [label, stage] of [['architect:episode-brief', 'episode-architect'], 
  });
 }
 
-test('candidateKey leaves Preflight prompts identical for resumeRunId prefix caching and updates Episode Architect', async () => {
+test('candidateKey leaves Preflight and Plan Selection prompts identical for resumeRunId prefix caching and updates Episode Architect', async () => {
  const first = await run({args:{candidateKey:'osm:node:1'}, approved:false});
  const second = await run({args:{candidateKey:'osm:node:2'}, approved:false});
- const pre1 = first.calls.filter(c=>c.label.startsWith('preflight:')).map(c=>c.prompt);
- const pre2 = second.calls.filter(c=>c.label.startsWith('preflight:')).map(c=>c.prompt);
- assert.deepEqual(pre1, pre2, 'Preflight prompts must not depend on candidateKey so resumeRunId caches Phase 1');
+ const pre1 = first.calls.filter(c=>c.label.startsWith('preflight:') || c.label==='plan:select-candidate').map(c=>c.prompt);
+ const pre2 = second.calls.filter(c=>c.label.startsWith('preflight:') || c.label==='plan:select-candidate').map(c=>c.prompt);
+ assert.deepEqual(pre1, pre2, 'Preflight and Plan Selection prompts must not depend on candidateKey so resumeRunId caches Phases 1-2');
  const arch1 = first.calls.find(c=>c.label==='architect:episode-brief').prompt;
  const arch2 = second.calls.find(c=>c.label==='architect:episode-brief').prompt;
  assert.notEqual(arch1, arch2);
  assert.ok(arch2.includes('osm:node:2'));
+});
+
+test('plan:select-candidate runs before Episode Architect and blocks early if no proposal', async () => {
+ const ok = await run({approved:false});
+ const labels = ok.calls.map(c=>c.label);
+ assert.ok(labels.indexOf('plan:select-candidate') > labels.indexOf('preflight:verify-disk'));
+ assert.ok(labels.indexOf('plan:select-candidate') < labels.indexOf('architect:episode-brief'));
+ assert.ok(ok.calls.find(c=>c.label==='plan:select-candidate').prompt.includes('--plan-only'));
+ assert.ok(!ok.calls.find(c=>c.label==='architect:episode-brief').prompt.includes('запусти синхронно штатный локальный отбор'));
+
+ const blocked = await run({respond:l=>l==='plan:select-candidate'?{ok:false,hasProposal:false,planType:'normal',codeBug:{},summary:'no eligible proposal'}:undefined});
+ assert.equal(blocked.result.status,'blocked');
+ assert.equal(blocked.result.stage,'plan-selection');
+ assert.equal(blocked.result.blockClass,'candidate_unfit');
+ assert.ok(!blocked.calls.some(c=>c.label==='architect:episode-brief'));
+ noPublish(blocked.calls);
+});
+
+test('Media Hunter and Early Preproduction enforce Commons->PastVu API priority and SAFE framing pre-check', async () => {
+ const res = await run({type:'normal', approved:false});
+ const mediaPrompt = res.calls.find(c=>c.label==='assets:media-hunter').prompt;
+ assert.ok(mediaPrompt.includes('Wikimedia Commons'));
+ assert.ok(mediaPrompt.includes('--pastvu-cid'));
+ assert.ok(mediaPrompt.includes('--save-cards'));
+ assert.ok(mediaPrompt.includes('SAFE-КАДРИРОВАНИЕ'));
+ const earlyPrompt = res.calls.find(c=>c.label==='early:attempt-1-worker').prompt;
+ assert.ok(earlyPrompt.includes('mobile-ui/sheet-*.jpg'));
+ assert.ok(earlyPrompt.includes('visual.md#vis-03'));
 });
 
 test('assets:verify-disk reads nested visual-material result fields and never demands workDir for normal', async () => {

@@ -628,7 +628,7 @@
       ],
       "reason": "Workflow сохраняет команды, схемы и переходы этапов; общие нормы промптов делегированы каноническим Rule ID.",
       "review": {
-        "sha256": "9e5ce4d7177407af86ef4827ac1c9e4f7a1da5b2360341f334f6e04086901ed0",
+        "sha256": "222db77f5b5a175033c57fb49e96fd4d6981d573a10b0dcc767d95712aafccce",
         "method": "parallel-semantic-audit-wfr_de512766+dedup-apply-wfr_d16a05c9"
       }
     },
@@ -2749,7 +2749,7 @@
       ],
       "reason": "Навык содержит команды запуска daily-episode и триаж результатов вместе с повторными междоменными запретами.",
       "review": {
-        "sha256": "09889e807ceebe467c0422554b6ed76915df3e3c1728cf544f8e51c6dcfe8e7c",
+        "sha256": "1fd59eb0a009048b851da7d5c127dffc0af8db8a828bbfcccc7a4545b619a05d",
         "method": "parallel-semantic-audit-wfr_de512766+dedup-apply-wfr_d16a05c9"
       }
     },
