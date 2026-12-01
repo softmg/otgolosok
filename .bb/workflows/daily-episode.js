@@ -236,9 +236,10 @@ const COMMON_RULES = [
   "По завершении верни структурированный результат через bb_workflow_result.",
 ].join("\n");
 
-// Классификатор ошибок (портирован из team-aer + расширен на capacity/stream disconnect)
+// Классификатор ошибок (портирован из team-aer + расширен на capacity/stream disconnect/no-JSON)
 const ERROR_RULES = [
   ["fallback_quota", true, "selected model is at capacity|at capacity|individual quota|quota reached|quota_exceeded|quota limit|usage limit|account exhausted|upgrade your subscription|worker json response is corrupt:.*⚠"],
+  ["fallback_worker_no_json", true, "corrective turns:\\s*(?:the worker did not return a json value|worker json response is corrupt:)"],
   ["non_fallback_schema", false, "bb_workflow_result|ajv|structured output|invalid submission|schema validation|output schema"],
   ["non_fallback_payload", false, "\\b413\\b|payload too large|request entity too large|context length exceeded|prompt too long"],
   ["non_fallback_auth", false, "\\b401\\b|\\b403\\b|unauthorized|unauthenticated|invalid api key|expired session|login required|auth_required"],
