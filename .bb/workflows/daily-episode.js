@@ -288,13 +288,13 @@ async function invokeLiteralAgent(spec, prompt, stepLabel, phaseName, schema) {
     ? `${spec.provider}/${spec.model}/${spec.reasoningLevel}`
     : `${spec.provider}/${spec.model}`;
   switch (key) {
-    case "acp-antigravity-acp/gemini-3.8-flash":
+    case "acp-antigravity-acp/gemini-4-hydrogen":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
         provider: "acp-antigravity-acp",
-        model: "gemini-3.8-flash",
+        model: "gemini-4-hydrogen",
       });
     case "codex/gpt-6-luna/medium":
       return await agent(prompt, {

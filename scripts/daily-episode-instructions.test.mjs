@@ -6,7 +6,7 @@ const source = fs.readFileSync(new URL('.bb/workflows/daily-episode.js', root),'
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
 const chains = Object.fromEntries(['light','worker','visual','architect','reviewer'].map(role=>[role,[
  {provider:'codex',model:'gpt-6-luna',reasoningLevel:'medium',family:'gpt'},
- {provider:'acp-antigravity-acp',model:'gemini-3.8-flash',family:'gemini'},
+ {provider:'acp-antigravity-acp',model:'gemini-4-hydrogen',family:'gemini'},
 ]]));
 async function run(config = {}) {
  const calls=[], counts=new Map();
@@ -79,7 +79,13 @@ test('413 is never retried with an unchanged prompt',async()=>{
 });
 test('transient transport failure uses a bounded alternative model',async()=>{
  const {calls,result}=await run({approved:false,alreadyBuilt:true,respond:(label,count)=>{if(label==='preflight:oauth-and-infra'&&count===1)throw Error('503 Service Unavailable');}});
- assert.equal(calls.filter(c=>c.label==='preflight:oauth-and-infra').length,2);
+ const attempts=calls.filter(c=>c.label==='preflight:oauth-and-infra');
+ assert.equal(attempts.length,2);
+ assert.equal(attempts[0].provider,'codex');
+ assert.equal(attempts[1].provider,'acp-antigravity-acp');
+ assert.equal(attempts[1].model,'gemini-4-hydrogen');
+ assert.equal(Object.hasOwn(attempts[1],'reasoningLevel'),false);
+ assert.equal(result.status,'blocked');
  assert.equal(result.stage,'final-gate');noPublish(calls);
 });
 test('provider warning banner corrupting JSON triggers quota fallback instead of schema abort',async()=>{

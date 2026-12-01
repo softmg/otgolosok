@@ -628,7 +628,7 @@
       ],
       "reason": "Workflow сохраняет команды, схемы и переходы этапов; общие нормы промптов делегированы каноническим Rule ID.",
       "review": {
-        "sha256": "222db77f5b5a175033c57fb49e96fd4d6981d573a10b0dcc767d95712aafccce",
+        "sha256": "d9c77a4c4e924d0c1b77bfa052c318d66d09a6c1ee4967b795bf451f32363f5c",
         "method": "parallel-semantic-audit-wfr_de512766+dedup-apply-wfr_d16a05c9"
       }
     },
@@ -2749,7 +2749,7 @@
       ],
       "reason": "Навык содержит команды запуска daily-episode и триаж результатов вместе с повторными междоменными запретами.",
       "review": {
-        "sha256": "1fd59eb0a009048b851da7d5c127dffc0af8db8a828bbfcccc7a4545b619a05d",
+        "sha256": "08a5609dfe17f6a23fdbeb69cac17387224f35f4b4a0b688f1eafe25ad6f343e",
         "method": "parallel-semantic-audit-wfr_de512766+dedup-apply-wfr_d16a05c9"
       }
     },
@@ -2763,7 +2763,7 @@
       "normativeCandidates": [],
       "reason": "Скрипт разрешает цепочки моделей по доступному каталогу и фильтрует провайдеры для ролей workflow.",
       "review": {
-        "sha256": "ce771bd8373a79443d70b90f50cc1ea143d9a53566e39702f579bcd2188f6234",
+        "sha256": "9107f85504625eec0deffd6d00e0091ec1649a0511108ce6df7370acd6e5608d",
         "method": "parallel-semantic-audit-wfr_de512766"
       }
     },
@@ -2777,7 +2777,7 @@
       "normativeCandidates": [],
       "reason": "Файл содержит автоматические проверки построения цепочек моделей и соответствия literal-вызовам workflow.",
       "review": {
-        "sha256": "58342d8ed96df4e636c5abdbae1196046201b63cda0863a34a48383b1e21f98c",
+        "sha256": "973ca5c2c534dbee37a5f336e626eb39166b26b49229ab6721b0243346ad3716",
         "method": "parallel-semantic-audit-wfr_de512766"
       }
     },

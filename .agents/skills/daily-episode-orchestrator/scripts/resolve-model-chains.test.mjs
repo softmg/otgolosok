@@ -52,7 +52,7 @@ const SAMPLE_MODELS = {
   ],
   "acp-antigravity-acp": [
     { id: "gemini-4-neon", reasoningDiscovery: "known", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }, { reasoningEffort: "xhigh" }] },
-    { id: "gemini-3.8-flash", reasoningDiscovery: "unknown", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] },
+    { id: "gemini-4-hydrogen", reasoningDiscovery: "unknown", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] },
     { id: "claude-opus-5-5", reasoningDiscovery: "unknown", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] },
     { id: "claude-sonnet-5-5", reasoningDiscovery: "unknown", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] },
   ],
@@ -80,12 +80,14 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
   assert.equal(res.demotedCodex, false);
   assert.equal(res.warnings.length, 0);
 
-  // light: Gemini Flash first, Codex Luna second
+  // light: Gemini Hydrogen first, Codex Luna second
   assert.deepEqual(res.modelChains.light[0], {
     provider: "acp-antigravity-acp",
-    model: "gemini-3.8-flash",
+    model: "gemini-4-hydrogen",
     family: "gemini",
   });
+  assert.equal(Object.hasOwn(res.modelChains.light[0], "reasoningLevel"), false,
+    "Hydrogen must omit effort despite defaultReasoningEffort: medium in metadata");
   assert.deepEqual(res.modelChains.light[1], {
     provider: "codex",
     model: "gpt-6-luna",
@@ -223,19 +225,54 @@ test("emits warning when a role resolves to zero live models", () => {
   assert.ok(res.warnings.some((w) => w.includes('Role "worker" has 0 available models')));
 });
 
-test("every DEFAULT_ROLE_CHAINS tuple has a matching literal case in .bb/workflows/daily-episode.js", () => {
+test("missing Hydrogen preserves the available light fallbacks", () => {
+  const res = buildModelChains({
+    providers: SAMPLE_PROVIDERS,
+    modelsByProvider: {
+      ...SAMPLE_MODELS,
+      "acp-antigravity-acp": SAMPLE_MODELS["acp-antigravity-acp"].filter(m => m.id !== "gemini-4-hydrogen"),
+    },
+  });
+  assert.deepEqual(res.modelChains.light, [
+    { provider: "codex", model: "gpt-6-luna", reasoningLevel: "medium", family: "codex" },
+    { provider: "acp-opencode", model: "opencode/deepseek-v4.1-flash-free", family: "deepseek" },
+    { provider: "acp-opencode", model: "opencode/big-pickle", family: "acp-opencode" },
+  ]);
+});
+
+test("every DEFAULT_ROLE_CHAINS tuple matches an executable literal case in both directions", async () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
   const wfSource = fs.readFileSync(path.join(repoRoot, ".bb/workflows/daily-episode.js"), "utf8");
 
-  for (const [role, list] of Object.entries(DEFAULT_ROLE_CHAINS)) {
-    for (const spec of list) {
-      const key = spec.reasoningLevel
-        ? `${spec.provider}/${spec.model}/${spec.reasoningLevel}`
-        : `${spec.provider}/${spec.model}`;
-      assert.ok(
-        wfSource.includes(`case "${key}":`),
-        `Missing literal case "${key}" in daily-episode.js for role "${role}"`,
-      );
-    }
+  const dispatchSource = wfSource.slice(
+    wfSource.indexOf("async function invokeLiteralAgent("),
+    wfSource.indexOf("\n/**", wfSource.indexOf("async function invokeLiteralAgent(")),
+  );
+  const tuples = new Map(Object.values(DEFAULT_ROLE_CHAINS).flat().map(spec => [
+    `${spec.provider}/${spec.model}${spec.reasoningLevel ? `/${spec.reasoningLevel}` : ""}`, spec,
+  ]));
+  const cases = [...dispatchSource.matchAll(/case "([^"]+)":/g)].map(match => match[1]);
+  assert.deepEqual(new Set(cases), new Set(tuples.keys()));
+  assert.equal(cases.length, tuples.size, "literal cases must be unique");
+
+  const calls = [];
+  const sentinel = { ok: true };
+  const invoke = new Function("agent", `${dispatchSource}\nreturn invokeLiteralAgent;`)(async (prompt, options) => {
+    calls.push({ prompt, options });
+    return sentinel;
+  });
+  const schema = { type: "object" };
+  for (const [key, spec] of tuples) {
+    assert.equal(await invoke(spec, "fixture prompt", "fixture label", "fixture phase", schema), sentinel, key);
+    const expected = {
+      label: "fixture label", phase: "fixture phase", schema,
+      provider: spec.provider, model: spec.model,
+    };
+    if (spec.reasoningLevel) expected.reasoningLevel = spec.reasoningLevel;
+    assert.deepEqual(calls.at(-1), { prompt: "fixture prompt", options: expected }, key);
+    assert.equal(Object.hasOwn(calls.at(-1).options, "reasoningLevel"), Boolean(spec.reasoningLevel), key);
   }
+  const callCount = calls.length;
+  await assert.rejects(invoke({ provider: "unknown", model: "unknown" }), /Unsupported literal model spec/);
+  assert.equal(calls.length, callCount, "unknown tuples must fail before invoking agent");
 });

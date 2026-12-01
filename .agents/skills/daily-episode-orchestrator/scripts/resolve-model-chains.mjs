@@ -15,7 +15,7 @@ export const EXCLUDED_PROVIDERS = Object.freeze(["acp-grok", "claude-code"]);
 
 export const DEFAULT_ROLE_CHAINS = Object.freeze({
   light: [
-    { provider: "acp-antigravity-acp", model: "gemini-3.8-flash", reasoningLevel: null },
+    { provider: "acp-antigravity-acp", model: "gemini-4-hydrogen", reasoningLevel: null },
     { provider: "codex", model: "gpt-6-luna", reasoningLevel: "medium" },
     { provider: "acp-opencode", model: "opencode/deepseek-v4.1-flash-free", reasoningLevel: null },
     { provider: "acp-opencode", model: "opencode/big-pickle", reasoningLevel: null },

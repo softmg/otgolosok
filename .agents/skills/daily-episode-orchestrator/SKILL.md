@@ -25,7 +25,7 @@ Workflow разделён на 8 фаз с чёткими границами в�
 - **`architect` / `reviewer`**: `codex/gpt-6-astra` (`high`) → `acp-antigravity-acp/gemini-4-neon` (`high`) → `acp-antigravity-acp/claude-opus-5-5`.
 - **`worker`**: `codex/gpt-6.1-sol` (`high`) → `acp-antigravity-acp/claude-sonnet-5-5` → `acp-antigravity-acp/gemini-4-neon` (`high`) → `codex/gpt-6-astra` (`high`).
 - **`visual`**: `acp-antigravity-acp/gemini-4-neon` (`high`) → `codex/gpt-6.1-terra` (`high`) → `acp-antigravity-acp/claude-sonnet-5-5`.
-- **`light`**: `acp-antigravity-acp/gemini-3.8-flash` → `codex/gpt-6-luna` (`medium`) → `acp-opencode/opencode/deepseek-v4.1-flash-free`.
+- **`light`**: `acp-antigravity-acp/gemini-4-hydrogen` (без `reasoningLevel`: `supportedReasoningEfforts: []`, даже при `defaultReasoningEffort: medium`) → `codex/gpt-6-luna` (`medium`) → `acp-opencode/opencode/deepseek-v4.1-flash-free`.
 - **`claude-code`** и **`acp-grok`** исключены политикой оркестратора; при сбое квоты/capacity/транспорта `runRole` приоритетно переключается на **другую семью моделей**.
 
 ## Границы и безопасность
