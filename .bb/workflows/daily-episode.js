@@ -289,13 +289,14 @@ async function invokeLiteralAgent(spec, prompt, stepLabel, phaseName, schema) {
     ? `${spec.provider}/${spec.model}/${spec.reasoningLevel}`
     : `${spec.provider}/${spec.model}`;
   switch (key) {
-    case "acp-antigravity-acp/gemini-4-hydrogen":
+    case "acp-antigravity-acp/gemini-4-hydrogen/medium":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
         provider: "acp-antigravity-acp",
         model: "gemini-4-hydrogen",
+        reasoningLevel: "medium",
       });
     case "codex/gpt-6-luna/medium":
       return await agent(prompt, {
@@ -306,21 +307,23 @@ async function invokeLiteralAgent(spec, prompt, stepLabel, phaseName, schema) {
         model: "gpt-6-luna",
         reasoningLevel: "medium",
       });
-    case "acp-opencode/opencode/deepseek-v4.1-flash-free":
+    case "acp-opencode/opencode/deepseek-v4.1-flash-free/default":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
         provider: "acp-opencode",
         model: "opencode/deepseek-v4.1-flash-free",
+        reasoningLevel: "default",
       });
-    case "acp-opencode/opencode/big-pickle":
+    case "acp-opencode/opencode/big-pickle/medium":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
         provider: "acp-opencode",
         model: "opencode/big-pickle",
+        reasoningLevel: "medium",
       });
     case "codex/gpt-6.1-sol/high":
       return await agent(prompt, {
@@ -331,13 +334,14 @@ async function invokeLiteralAgent(spec, prompt, stepLabel, phaseName, schema) {
         model: "gpt-6.1-sol",
         reasoningLevel: "high",
       });
-    case "acp-antigravity-acp/claude-sonnet-5-5":
+    case "acp-antigravity-acp/claude-sonnet-5-5/high":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
         provider: "acp-antigravity-acp",
         model: "claude-sonnet-5-5",
+        reasoningLevel: "high",
       });
     case "acp-antigravity-acp/gemini-4-neon/high":
       return await agent(prompt, {
@@ -366,13 +370,14 @@ async function invokeLiteralAgent(spec, prompt, stepLabel, phaseName, schema) {
         model: "gpt-6-astra",
         reasoningLevel: "high",
       });
-    case "acp-antigravity-acp/claude-opus-5-5":
+    case "acp-antigravity-acp/claude-opus-5-5/high":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
         provider: "acp-antigravity-acp",
         model: "claude-opus-5-5",
+        reasoningLevel: "high",
       });
     default:
       throw new Error(`Unsupported literal model spec in daily-episode workflow: ${key}`);

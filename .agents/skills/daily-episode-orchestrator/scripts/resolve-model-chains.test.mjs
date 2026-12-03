@@ -52,7 +52,7 @@ const SAMPLE_MODELS = {
   ],
   "acp-antigravity-acp": [
     { id: "gemini-4-neon", reasoningDiscovery: "known", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }, { reasoningEffort: "xhigh" }] },
-    { id: "gemini-4-hydrogen", reasoningDiscovery: "unknown", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] },
+    { id: "gemini-4-hydrogen", reasoningDiscovery: "known", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }, { reasoningEffort: "xhigh" }] },
     { id: "claude-opus-5-5", reasoningDiscovery: "unknown", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] },
     { id: "claude-sonnet-5-5", reasoningDiscovery: "unknown", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] },
   ],
@@ -84,10 +84,9 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
   assert.deepEqual(res.modelChains.light[0], {
     provider: "acp-antigravity-acp",
     model: "gemini-4-hydrogen",
+    reasoningLevel: "medium",
     family: "gemini",
   });
-  assert.equal(Object.hasOwn(res.modelChains.light[0], "reasoningLevel"), false,
-    "Hydrogen must omit effort despite defaultReasoningEffort: medium in metadata");
   assert.deepEqual(res.modelChains.light[1], {
     provider: "codex",
     model: "gpt-6-luna",
@@ -105,6 +104,7 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
   assert.deepEqual(res.modelChains.worker[1], {
     provider: "acp-antigravity-acp",
     model: "claude-sonnet-5-5",
+    reasoningLevel: "high",
     family: "claude",
   });
 
@@ -146,7 +146,7 @@ test("inferModelFamily classifies providers and models into canonical families",
   assert.equal(inferModelFamily("acp-opencode", "opencode/big-pickle"), "acp-opencode");
 });
 
-test("missing models are skipped cleanly and models without effort omit reasoningLevel", () => {
+test("missing models are skipped cleanly and models with unknown discovery preserve explicit reasoningLevel", () => {
   const partialModels = {
     ...SAMPLE_MODELS,
     codex: SAMPLE_MODELS.codex.filter((m) => m.id !== "gpt-6-astra" && m.id !== "gpt-6.1-sol"),
@@ -162,7 +162,7 @@ test("missing models are skipped cleanly and models without effort omit reasonin
   assert.equal(res.modelChains.architect[0].model, "gemini-4-neon");
   assert.equal(res.modelChains.worker[0].provider, "acp-antigravity-acp");
   assert.equal(res.modelChains.worker[0].model, "claude-sonnet-5-5");
-  assert.equal("reasoningLevel" in res.modelChains.worker[0], false);
+  assert.equal(res.modelChains.worker[0].reasoningLevel, "high");
 });
 
 test("exhausted Codex pool demotes codex behind Antigravity/OpenCode across all roles", () => {
@@ -235,8 +235,8 @@ test("missing Hydrogen preserves the available light fallbacks", () => {
   });
   assert.deepEqual(res.modelChains.light, [
     { provider: "codex", model: "gpt-6-luna", reasoningLevel: "medium", family: "codex" },
-    { provider: "acp-opencode", model: "opencode/deepseek-v4.1-flash-free", family: "deepseek" },
-    { provider: "acp-opencode", model: "opencode/big-pickle", family: "acp-opencode" },
+    { provider: "acp-opencode", model: "opencode/deepseek-v4.1-flash-free", reasoningLevel: "default", family: "deepseek" },
+    { provider: "acp-opencode", model: "opencode/big-pickle", reasoningLevel: "medium", family: "acp-opencode" },
   ]);
 });
 
@@ -263,6 +263,8 @@ test("every DEFAULT_ROLE_CHAINS tuple matches an executable literal case in both
   });
   const schema = { type: "object" };
   for (const [key, spec] of tuples) {
+    assert.ok(typeof spec.reasoningLevel === "string" && spec.reasoningLevel.length > 0,
+      `BB workflows require explicit reasoningLevel for ${key}`);
     assert.equal(await invoke(spec, "fixture prompt", "fixture label", "fixture phase", schema), sentinel, key);
     const expected = {
       label: "fixture label", phase: "fixture phase", schema,

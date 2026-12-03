@@ -22,10 +22,10 @@ Workflow разделён на 8 фаз с чёткими границами в�
 
 ## Роли и цепочки моделей
 
-- **`architect` / `reviewer`**: `codex/gpt-6-astra` (`high`) → `acp-antigravity-acp/gemini-4-neon` (`high`) → `acp-antigravity-acp/claude-opus-5-5`.
-- **`worker`**: `codex/gpt-6.1-sol` (`high`) → `acp-antigravity-acp/claude-sonnet-5-5` → `acp-antigravity-acp/gemini-4-neon` (`high`) → `codex/gpt-6-astra` (`high`).
-- **`visual`**: `acp-antigravity-acp/gemini-4-neon` (`high`) → `codex/gpt-6.1-terra` (`high`) → `acp-antigravity-acp/claude-sonnet-5-5`.
-- **`light`**: `acp-antigravity-acp/gemini-4-hydrogen` (без `reasoningLevel`: `supportedReasoningEfforts: []`, даже при `defaultReasoningEffort: medium`) → `codex/gpt-6-luna` (`medium`) → `acp-opencode/opencode/deepseek-v4.1-flash-free`.
+- **`architect` / `reviewer`**: `codex/gpt-6-astra` (`high`) → `acp-antigravity-acp/gemini-4-neon` (`high`) → `acp-antigravity-acp/claude-opus-5-5` (`high`).
+- **`worker`**: `codex/gpt-6.1-sol` (`high`) → `acp-antigravity-acp/claude-sonnet-5-5` (`high`) → `acp-antigravity-acp/gemini-4-neon` (`high`) → `codex/gpt-6-astra` (`high`).
+- **`visual`**: `acp-antigravity-acp/gemini-4-neon` (`high`) → `codex/gpt-6.1-terra` (`high`) → `acp-antigravity-acp/claude-sonnet-5-5` (`high`).
+- **`light`**: `acp-antigravity-acp/gemini-4-hydrogen` (`medium`) → `codex/gpt-6-luna` (`medium`) → `acp-opencode/opencode/deepseek-v4.1-flash-free` (`default`) → `acp-opencode/opencode/big-pickle` (`medium`).
 - **`claude-code`** и **`acp-grok`** исключены политикой оркестратора; при сбое квоты/capacity/транспорта `runRole` приоритетно переключается на **другую семью моделей**.
 
 ## Границы и безопасность

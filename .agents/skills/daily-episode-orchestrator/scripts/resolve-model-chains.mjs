@@ -15,34 +15,34 @@ export const EXCLUDED_PROVIDERS = Object.freeze(["acp-grok", "claude-code"]);
 
 export const DEFAULT_ROLE_CHAINS = Object.freeze({
   light: [
-    { provider: "acp-antigravity-acp", model: "gemini-4-hydrogen", reasoningLevel: null },
+    { provider: "acp-antigravity-acp", model: "gemini-4-hydrogen", reasoningLevel: "medium" },
     { provider: "codex", model: "gpt-6-luna", reasoningLevel: "medium" },
-    { provider: "acp-opencode", model: "opencode/deepseek-v4.1-flash-free", reasoningLevel: null },
-    { provider: "acp-opencode", model: "opencode/big-pickle", reasoningLevel: null },
+    { provider: "acp-opencode", model: "opencode/deepseek-v4.1-flash-free", reasoningLevel: "default" },
+    { provider: "acp-opencode", model: "opencode/big-pickle", reasoningLevel: "medium" },
   ],
   worker: [
     { provider: "codex", model: "gpt-6.1-sol", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: null },
+    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: "high" },
     { provider: "acp-antigravity-acp", model: "gemini-4-neon", reasoningLevel: "high" },
     { provider: "codex", model: "gpt-6-astra", reasoningLevel: "high" },
   ],
   visual: [
     { provider: "acp-antigravity-acp", model: "gemini-4-neon", reasoningLevel: "high" },
     { provider: "codex", model: "gpt-6.1-terra", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: null },
+    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: "high" },
     { provider: "codex", model: "gpt-6.1-sol", reasoningLevel: "high" },
   ],
   architect: [
     { provider: "codex", model: "gpt-6-astra", reasoningLevel: "high" },
     { provider: "acp-antigravity-acp", model: "gemini-4-neon", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-opus-5-5", reasoningLevel: null },
+    { provider: "acp-antigravity-acp", model: "claude-opus-5-5", reasoningLevel: "high" },
     { provider: "codex", model: "gpt-6.1-sol", reasoningLevel: "high" },
   ],
   reviewer: [
     { provider: "codex", model: "gpt-6-astra", reasoningLevel: "high" },
     { provider: "acp-antigravity-acp", model: "gemini-4-neon", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-opus-5-5", reasoningLevel: null },
-    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: null },
+    { provider: "acp-antigravity-acp", model: "claude-opus-5-5", reasoningLevel: "high" },
+    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: "high" },
   ],
 });
 
@@ -133,10 +133,6 @@ export function assessCodexPoolHealth(poolStatus) {
 }
 
 function resolveReasoningLevel(candidateLevel, modelMeta) {
-  if (candidateLevel == null) {
-    return null;
-  }
-
   const modelEfforts = Array.isArray(modelMeta?.supportedReasoningEfforts)
     ? modelMeta.supportedReasoningEfforts
         .map((e) => (typeof e === "string" ? e : e?.reasoningEffort))
@@ -144,18 +140,18 @@ function resolveReasoningLevel(candidateLevel, modelMeta) {
     : [];
 
   if (modelEfforts.length === 0) {
-    if (modelMeta?.reasoningDiscovery === "known" && modelMeta?.defaultReasoningEffort) {
-      return modelMeta.defaultReasoningEffort;
+    if (candidateLevel != null) {
+      return candidateLevel;
     }
-    return null;
+    return modelMeta?.defaultReasoningEffort || null;
   }
-  if (modelEfforts.includes(candidateLevel)) {
+  if (candidateLevel && modelEfforts.includes(candidateLevel)) {
     return candidateLevel;
   }
   if (modelMeta?.defaultReasoningEffort && modelEfforts.includes(modelMeta.defaultReasoningEffort)) {
     return modelMeta.defaultReasoningEffort;
   }
-  for (const fallback of ["high", "medium", "low"]) {
+  for (const fallback of ["high", "medium", "low", "default"]) {
     if (modelEfforts.includes(fallback)) return fallback;
   }
   return modelEfforts[0];
