@@ -289,12 +289,12 @@ async function invokeLiteralAgent(spec, prompt, stepLabel, phaseName, schema) {
     ? `${spec.provider}/${spec.model}/${spec.reasoningLevel}`
     : `${spec.provider}/${spec.model}`;
   switch (key) {
-    case "acp-antigravity-acp/gemini-4-hydrogen/medium":
+    case "acp-antigravity/gemini-4-hydrogen/medium":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
-        provider: "acp-antigravity-acp",
+        provider: "acp-antigravity",
         model: "gemini-4-hydrogen",
         reasoningLevel: "medium",
       });
@@ -334,21 +334,21 @@ async function invokeLiteralAgent(spec, prompt, stepLabel, phaseName, schema) {
         model: "gpt-6.1-sol",
         reasoningLevel: "high",
       });
-    case "acp-antigravity-acp/claude-sonnet-5-5/high":
+    case "acp-antigravity/claude-sonnet-5-5/high":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
-        provider: "acp-antigravity-acp",
+        provider: "acp-antigravity",
         model: "claude-sonnet-5-5",
         reasoningLevel: "high",
       });
-    case "acp-antigravity-acp/gemini-4-neon/high":
+    case "acp-antigravity/gemini-4-neon/high":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
-        provider: "acp-antigravity-acp",
+        provider: "acp-antigravity",
         model: "gemini-4-neon",
         reasoningLevel: "high",
       });
@@ -370,12 +370,12 @@ async function invokeLiteralAgent(spec, prompt, stepLabel, phaseName, schema) {
         model: "gpt-6-astra",
         reasoningLevel: "high",
       });
-    case "acp-antigravity-acp/claude-opus-5-5/high":
+    case "acp-antigravity/claude-opus-5-5/high":
       return await agent(prompt, {
         label: stepLabel,
         phase: phaseName,
         schema: schema,
-        provider: "acp-antigravity-acp",
+        provider: "acp-antigravity",
         model: "claude-opus-5-5",
         reasoningLevel: "high",
       });

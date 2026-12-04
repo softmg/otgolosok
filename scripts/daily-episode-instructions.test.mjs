@@ -6,7 +6,7 @@ const source = fs.readFileSync(new URL('.bb/workflows/daily-episode.js', root),'
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
 const chains = Object.fromEntries(['light','worker','visual','architect','reviewer'].map(role=>[role,[
  {provider:'codex',model:'gpt-6-luna',reasoningLevel:'medium',family:'gpt'},
- {provider:'acp-antigravity-acp',model:'gemini-4-hydrogen',reasoningLevel:'medium',family:'gemini'},
+ {provider:'acp-antigravity',model:'gemini-4-hydrogen',reasoningLevel:'medium',family:'gemini'},
 ]]));
 async function run(config = {}) {
  const calls=[], counts=new Map();
@@ -82,7 +82,7 @@ test('transient transport failure uses a bounded alternative model',async()=>{
  const attempts=calls.filter(c=>c.label==='preflight:oauth-and-infra');
  assert.equal(attempts.length,2);
  assert.equal(attempts[0].provider,'codex');
- assert.equal(attempts[1].provider,'acp-antigravity-acp');
+ assert.equal(attempts[1].provider,'acp-antigravity');
  assert.equal(attempts[1].model,'gemini-4-hydrogen');
  assert.equal(attempts[1].reasoningLevel,'medium');
  assert.equal(result.status,'blocked');

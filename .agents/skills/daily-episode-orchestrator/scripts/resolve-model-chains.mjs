@@ -15,34 +15,34 @@ export const EXCLUDED_PROVIDERS = Object.freeze(["acp-grok", "claude-code"]);
 
 export const DEFAULT_ROLE_CHAINS = Object.freeze({
   light: [
-    { provider: "acp-antigravity-acp", model: "gemini-4-hydrogen", reasoningLevel: "medium" },
+    { provider: "acp-antigravity", model: "gemini-4-hydrogen", reasoningLevel: "medium" },
     { provider: "codex", model: "gpt-6-luna", reasoningLevel: "medium" },
     { provider: "acp-opencode", model: "opencode/deepseek-v4.1-flash-free", reasoningLevel: "default" },
     { provider: "acp-opencode", model: "opencode/big-pickle", reasoningLevel: "medium" },
   ],
   worker: [
     { provider: "codex", model: "gpt-6.1-sol", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "gemini-4-neon", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "claude-sonnet-5-5", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "gemini-4-neon", reasoningLevel: "high" },
     { provider: "codex", model: "gpt-6-astra", reasoningLevel: "high" },
   ],
   visual: [
-    { provider: "acp-antigravity-acp", model: "gemini-4-neon", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "gemini-4-neon", reasoningLevel: "high" },
     { provider: "codex", model: "gpt-6.1-terra", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "claude-sonnet-5-5", reasoningLevel: "high" },
     { provider: "codex", model: "gpt-6.1-sol", reasoningLevel: "high" },
   ],
   architect: [
     { provider: "codex", model: "gpt-6-astra", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "gemini-4-neon", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-opus-5-5", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "gemini-4-neon", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "claude-opus-5-5", reasoningLevel: "high" },
     { provider: "codex", model: "gpt-6.1-sol", reasoningLevel: "high" },
   ],
   reviewer: [
     { provider: "codex", model: "gpt-6-astra", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "gemini-4-neon", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-opus-5-5", reasoningLevel: "high" },
-    { provider: "acp-antigravity-acp", model: "claude-sonnet-5-5", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "gemini-4-neon", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "claude-opus-5-5", reasoningLevel: "high" },
+    { provider: "acp-antigravity", model: "claude-sonnet-5-5", reasoningLevel: "high" },
   ],
 });
 

@@ -23,7 +23,7 @@ const SAMPLE_PROVIDERS = [
     reasoningLevels: [{ id: "low" }, { id: "medium" }, { id: "high" }],
   },
   {
-    id: "acp-antigravity-acp",
+    id: "acp-antigravity",
     available: true,
     reasoningLevels: [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }],
   },
@@ -50,7 +50,7 @@ const SAMPLE_MODELS = {
     { id: "claude-opus-5-5", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "high" }] },
     { id: "claude-sonnet-5-5", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "high" }] },
   ],
-  "acp-antigravity-acp": [
+  "acp-antigravity": [
     { id: "gemini-4-neon", reasoningDiscovery: "known", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }, { reasoningEffort: "xhigh" }] },
     { id: "gemini-4-hydrogen", reasoningDiscovery: "known", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }, { reasoningEffort: "xhigh" }] },
     { id: "claude-opus-5-5", reasoningDiscovery: "unknown", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] },
@@ -82,7 +82,7 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
 
   // light: Gemini Hydrogen first, Codex Luna second
   assert.deepEqual(res.modelChains.light[0], {
-    provider: "acp-antigravity-acp",
+    provider: "acp-antigravity",
     model: "gemini-4-hydrogen",
     reasoningLevel: "medium",
     family: "gemini",
@@ -94,7 +94,7 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
     family: "codex",
   });
 
-  // worker: codex/gpt-6.1-sol -> acp-antigravity-acp/claude-sonnet-5-5 -> gemini-4-neon
+  // worker: codex/gpt-6.1-sol -> acp-antigravity/claude-sonnet-5-5 -> gemini-4-neon
   assert.deepEqual(res.modelChains.worker[0], {
     provider: "codex",
     model: "gpt-6.1-sol",
@@ -102,7 +102,7 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
     family: "codex",
   });
   assert.deepEqual(res.modelChains.worker[1], {
-    provider: "acp-antigravity-acp",
+    provider: "acp-antigravity",
     model: "claude-sonnet-5-5",
     reasoningLevel: "high",
     family: "claude",
@@ -110,13 +110,13 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
 
   // visual: Gemini 4 Neon first
   assert.deepEqual(res.modelChains.visual[0], {
-    provider: "acp-antigravity-acp",
+    provider: "acp-antigravity",
     model: "gemini-4-neon",
     reasoningLevel: "high",
     family: "gemini",
   });
 
-  // architect & reviewer: codex/gpt-6-astra -> acp-antigravity-acp/gemini-4-neon (high)
+  // architect & reviewer: codex/gpt-6-astra -> acp-antigravity/gemini-4-neon (high)
   for (const role of ["architect", "reviewer"]) {
     assert.deepEqual(res.modelChains[role][0], {
       provider: "codex",
@@ -125,7 +125,7 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
       family: "codex",
     });
     assert.deepEqual(res.modelChains[role][1], {
-      provider: "acp-antigravity-acp",
+      provider: "acp-antigravity",
       model: "gemini-4-neon",
       reasoningLevel: "high",
       family: "gemini",
@@ -140,8 +140,8 @@ test("happy path: enforces Team Orchestration role priorities, excludes claude-c
 
 test("inferModelFamily classifies providers and models into canonical families", () => {
   assert.equal(inferModelFamily("codex", "gpt-6-astra"), "codex");
-  assert.equal(inferModelFamily("acp-antigravity-acp", "gemini-4-neon"), "gemini");
-  assert.equal(inferModelFamily("acp-antigravity-acp", "claude-sonnet-5-5"), "claude");
+  assert.equal(inferModelFamily("acp-antigravity", "gemini-4-neon"), "gemini");
+  assert.equal(inferModelFamily("acp-antigravity", "claude-sonnet-5-5"), "claude");
   assert.equal(inferModelFamily("acp-opencode", "opencode/deepseek-v4.1-flash-free"), "deepseek");
   assert.equal(inferModelFamily("acp-opencode", "opencode/big-pickle"), "acp-opencode");
 });
@@ -158,9 +158,9 @@ test("missing models are skipped cleanly and models with unknown discovery prese
     poolStatus: null,
   });
 
-  assert.equal(res.modelChains.architect[0].provider, "acp-antigravity-acp");
+  assert.equal(res.modelChains.architect[0].provider, "acp-antigravity");
   assert.equal(res.modelChains.architect[0].model, "gemini-4-neon");
-  assert.equal(res.modelChains.worker[0].provider, "acp-antigravity-acp");
+  assert.equal(res.modelChains.worker[0].provider, "acp-antigravity");
   assert.equal(res.modelChains.worker[0].model, "claude-sonnet-5-5");
   assert.equal(res.modelChains.worker[0].reasoningLevel, "high");
 });
@@ -230,7 +230,7 @@ test("missing Hydrogen preserves the available light fallbacks", () => {
     providers: SAMPLE_PROVIDERS,
     modelsByProvider: {
       ...SAMPLE_MODELS,
-      "acp-antigravity-acp": SAMPLE_MODELS["acp-antigravity-acp"].filter(m => m.id !== "gemini-4-hydrogen"),
+      "acp-antigravity": SAMPLE_MODELS["acp-antigravity"].filter(m => m.id !== "gemini-4-hydrogen"),
     },
   });
   assert.deepEqual(res.modelChains.light, [
