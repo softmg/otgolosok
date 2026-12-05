@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
 const root = new URL('../', import.meta.url);
 const source = fs.readFileSync(new URL('.bb/workflows/daily-episode.js', root),'utf8');
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -38,6 +40,180 @@ async function run(config = {}) {
  return {calls,result};
 }
 const noPublish = calls => assert.ok(!calls.some(c=>c.label.startsWith('publish:')));
+const digest = value => createHash('sha256').update(value).digest('hex');
+const compactError = 'Error running remote compact task: unexpected status 413 Payload Too Large: Request body larger than the 10 MB proxy limit.';
+async function roleHarness(chain = chains.worker, respond = () => ({ok:true})) {
+ const calls=[];
+ const helpers=await new AsyncFunction('args','agent','log',
+  source.slice(0,source.indexOf('phase("Preflight & Infra Gate")')).replace('export const meta','const meta')+
+  'return {meta,classifyError,runRole,modelAudit};')(
+  {date:'2026-11-27',modelChains:{worker:chain}},async(prompt,options)=>{
+   calls.push({prompt,...options});return respond(calls.length);
+  },()=>{});
+ return {...helpers,calls};
+}
+const recoveryMarker = 'Предыдущая сессия переполнила remote compact';
+
+test('resumeRunId preserves the complete eight-call baseline and literal dispatch',async()=>{
+ const baseline=[
+  ['preflight:oauth-and-infra','0e1a05d461d131217e6907d8a75ff35367944563595102540ba561c1d0e9c894'],
+  ['preflight:verify-disk','57f6e47e0b7fd2a90cbe527de9d59d303ed45dd577a6ed9cfbd0804892b329b8'],
+  ['plan:select-candidate','a4e55106ef4472cc0636db9b10b4e025be4b2ae1d3d16d433e421d60d3168853'],
+  ['architect:episode-brief','cbaf3e17ad6d4d93a8c485147c52ff8d7245747ef51d65abc65d1ed7dc24900a'],
+  ['assets:media-hunter','33b48d2ba6366b478f30d8d8a809bff3273e0e344115aad60d6861c0fb666c9d'],
+  ['assets:researcher','f32ca352421c55b3b42a6bf0a0f30c868c1f818eead4b1b82a06fde654a3c075'],
+  ['assets:scriptwriter','f71215d6d87a518cecaefdaf365326435c9373ffa422c1121eaffddd783e9393'],
+  ['assets:verify-disk','4d599d922e6c9cd414a3fe704d192261ca20a48aa5d949a8dc7ec2cb5cb8d71e'],
+ ];
+ const first=await run({approved:false});
+ assert.deepEqual(first.calls.slice(0,8).map(call=>[call.label,digest(JSON.stringify(call))]),baseline);
+ const visual=await run({approved:false,args:{earlyStartRole:'visual'}});
+ assert.deepEqual(visual.calls.slice(0,8),first.calls.slice(0,8));
+ for(const [start,end,hash] of [
+  ['const COMMON_RULES','const ERROR_RULES','122b2d8a9d539015d460b6a06a1306661ad7f4a6b1b87c96e505c33e509cc821'],
+  ['async function invokeLiteralAgent','async function runRole','554e1c9de0c17f4c362391d7ca64e52fce6ed9f98c04cbb7bb371ad81118d0cb'],
+ ]) assert.equal(digest(source.slice(source.indexOf(start),source.indexOf(end))),hash,start);
+});
+
+test('only the exact remote compact payload failure permits payload fallback',async()=>{
+ const {classifyError}=await roleHarness();
+ for(const message of [compactError,compactError.toUpperCase(),
+  'Error running remote compact task: payload too large',
+  'Error running remote compact task: request entity too large',
+  'Error running remote compact task: HTTP 413']) {
+  for(const error of [message,new Error(message),{status:413,message}]) {
+   assert.deepEqual(classifyError(error),{errorClass:'fallback_compact_payload',allowFallback:true},message);
+  }
+ }
+ for(const message of ['HTTP 413','payload too large','request entity too large','context length exceeded','prompt too long',
+  'Error running compact task: HTTP 413','remote compact: HTTP 413',
+  'Error running remote compact task: context length exceeded',
+  'Error running remote compact task: prompt too long']) {
+  assert.deepEqual(classifyError(new Error(message)),{errorClass:'non_fallback_payload',allowFallback:false},message);
+ }
+ assert.deepEqual(classifyError({status:413,message:'request rejected'}),{errorClass:'non_fallback_payload',allowFallback:false});
+ assert.equal(classifyError(new Error('Error running remote compact task: unknown failure')).allowFallback,false);
+ assert.equal(classifyError(new Error(`schema validation: ${compactError}`)).errorClass,'non_fallback_schema');
+});
+
+test('ordinary payload errors stop after one call',async()=>{
+ for(const message of ['HTTP 413','payload too large','request entity too large','context length exceeded','prompt too long']) {
+  const helper=await roleHarness(chains.worker,()=>{throw new Error(message);});
+  await assert.rejects(helper.runRole('worker','fixture','original'),{message});
+  assert.equal(helper.calls.length,1);
+  assert.equal(helper.modelAudit[0].errorClass,'non_fallback_payload');
+ }
+});
+
+test('compact recovery prefers another family and keeps one bounded disk-first warning',async()=>{
+ const secondCodex={provider:'codex',model:'gpt-6.1-sol',reasoningLevel:'high',family:'gpt'};
+ const chain=[chains.worker[0],secondCodex,chains.worker[1]];
+ const helper=await roleHarness(chain,count=>{
+  if(count===1) throw new Error(compactError);
+  if(count===2) throw new Error('503 Service Unavailable');
+  return {ok:true};
+ });
+ const result=await helper.runRole('worker','fixture','original',{phase:'fixture',schema:{type:'object'}});
+ assert.deepEqual(helper.calls.map(call=>call.model),['gpt-6-luna','gemini-4-hydrogen','gpt-6.1-sol']);
+ assert.equal(result.value.ok,true);
+ assert.equal(helper.calls[0].prompt,'original');
+ for(const call of helper.calls.slice(1)) {
+  assert.ok(call.prompt.startsWith('original\n'));
+  assert.equal(call.prompt.split(recoveryMarker).length-1,1);
+  for(const text of ['диске','receipts','PROV-01','9 000 000']) assert.ok(call.prompt.includes(text),text);
+  assert.ok(!call.prompt.includes(compactError));
+ }
+ assert.equal(helper.calls[1].prompt,helper.calls[2].prompt);
+ for(const call of helper.calls) {
+  assert.equal(call.label,'fixture');
+  assert.equal(call.phase,'fixture');
+  assert.deepEqual(call.schema,{type:'object'});
+ }
+ assert.deepEqual(helper.modelAudit.map(row=>[row.errorClass,row.fallbacks]),[
+  ['fallback_compact_payload',0],['fallback_transport',1],[null,2],
+ ]);
+ const sameFamily=await roleHarness(chain.slice(0,2),count=>{if(count===1)throw new Error(compactError);return {ok:true};});
+ await sameFamily.runRole('worker','fixture','original');
+ assert.deepEqual(sameFamily.calls.map(call=>call.model),['gpt-6-luna','gpt-6.1-sol']);
+ const exhausted=await roleHarness(chain,()=>{throw new Error(compactError);});
+ await assert.rejects(exhausted.runRole('worker','fixture','original'),{message:compactError});
+ assert.deepEqual(exhausted.calls.map(call=>call.model),['gpt-6-luna','gemini-4-hydrogen','gpt-6.1-sol']);
+});
+
+test('compact recovery does not enable retries for a later ordinary payload error',async()=>{
+ const chain=[chains.worker[0],{provider:'codex',model:'gpt-6.1-sol',reasoningLevel:'high',family:'gpt'},chains.worker[1]];
+ const helper=await roleHarness(chain,count=>{throw new Error(count===1?compactError:'HTTP 413');});
+ await assert.rejects(helper.runRole('worker','fixture','original'),{message:'HTTP 413'});
+ assert.deepEqual(helper.calls.map(call=>call.model),['gpt-6-luna','gemini-4-hydrogen']);
+ assert.deepEqual(helper.modelAudit.map(row=>row.errorClass),['fallback_compact_payload','non_fallback_payload']);
+});
+
+test('quota and transport retries without compact preserve the original prompt',async()=>{
+ for(const message of ['429 quota reached','503 Service Unavailable']) {
+  const helper=await roleHarness(chains.worker,count=>{if(count===1)throw new Error(message);return {ok:true};});
+  await helper.runRole('worker','fixture','original');
+  assert.deepEqual(helper.calls.map(call=>call.prompt),['original','original']);
+ }
+});
+
+test('a compact failure in the real early step recovers with an independent reviewer',async()=>{
+ const {calls,result}=await run({approved:false,respond:(label,count)=>{
+  if(label==='early:attempt-1-worker'&&count===1)throw new Error(compactError);
+ }});
+ assert.equal(result.stage,'final-gate');noPublish(calls);
+ const attempts=calls.filter(call=>call.label==='early:attempt-1-worker');
+ assert.deepEqual(attempts.map(call=>call.provider),['codex','acp-antigravity']);
+ assert.ok(attempts[1].prompt.includes(recoveryMarker));
+ for(const call of calls.filter(call=>call.label!=='early:attempt-1-worker')) {
+  assert.ok(!call.prompt.includes(recoveryMarker),call.label);
+ }
+ assert.equal(calls.find(call=>call.label==='early:cross-family-review-1').provider,'codex');
+ assert.ok(result.modelAudit.some(row=>row.step==='early:attempt-1-worker'&&row.errorClass==='fallback_compact_payload'));
+});
+
+test('earlyStartRole is optional, nullable, closed, and accepts only worker or visual strings',async()=>{
+ const {meta}=await roleHarness();
+ const require=createRequire(import.meta.resolve('eslint'));
+ const Ajv=require('ajv');
+ const validate=new Ajv({nullable:true}).compile(meta.inputSchema);
+ for(const extra of [{},{earlyStartRole:null},{earlyStartRole:'worker'},{earlyStartRole:'visual'}]) {
+  assert.equal(validate({date:'2026-11-27',modelChains:chains,...extra}),true,JSON.stringify(validate.errors));
+ }
+ for(const extra of [{earlyStartRole:'architect'},{earlyStartRole:''},{earlyStartRole:1},{unknown:true}]) {
+  assert.equal(validate({date:'2026-11-27',modelChains:chains,...extra}),false);
+ }
+ assert.deepEqual(meta.inputSchema.required,['date','modelChains']);
+ assert.equal(meta.inputSchema.additionalProperties,false);
+});
+
+test('earlyStartRole selects the first role without changing the attempt budget or reviewer independence',async()=>{
+ for(const earlyStartRole of [undefined,null,'worker','visual']) {
+  const args={maxEarlyAttempts:1,modelChains:{...chains,visual:[chains.visual[1],chains.visual[0]]}};
+  if(earlyStartRole!==undefined)args.earlyStartRole=earlyStartRole;
+  const {calls,result}=await run({approved:false,args});
+  const early=calls.filter(call=>call.label.startsWith('early:attempt-'));
+  assert.equal(early.length,1);
+  assert.equal(early[0].label,`early:attempt-1-${earlyStartRole==='visual'?'visual':'worker'}`);
+  assert.notEqual(calls.find(call=>call.label==='early:cross-family-review-1').provider,early[0].provider);
+  assert.equal(result.stage,'final-gate');noPublish(calls);
+ }
+ for(const [failedStages,nextRole] of [[['raw-photo','composed-frame'],'visual'],[['text'],'architect']]) {
+  const {calls}=await run({approved:false,args:{earlyStartRole:'visual'},respond:label=>label==='early:cross-family-review-1'?
+   {verified:false,earlyOk:false,scriptsClean:true,failedStages,blockingFindings:['fixture'],reason:'fixture'}:undefined});
+  assert.deepEqual(calls.filter(call=>call.label.startsWith('early:attempt-')).map(call=>call.label),[
+   'early:attempt-1-visual',`early:attempt-2-${nextRole}`,
+  ]);
+ }
+});
+
+test('early visual inspection keeps PROV-01 payload limits without weakening SAFE checks',async()=>{
+ const {calls}=await run({approved:false});
+ const prompt=calls.find(call=>call.label==='early:attempt-1-worker').prompt;
+ for(const text of ['PROV-01','mobile-ui/frame-*.jpg','mobile-ui/sheet-*.jpg','9 000 000','10 000 000',
+  'сериализованного','base64','несколько полных наборов','airouter-pool','shot-0','X ≤ 78%',
+  'всех планах','episode-pregate.mjs','--phase early']) assert.ok(prompt.includes(text),text);
+ assert.match(prompt,/размер[^.]*нельзя[^.]*не отправляй/);
+});
 for (const config of [{type:'normal'}, {type:'creative'}, {alreadyBuilt:true}, {type:'normal',respond:label=>label==='preflight:verify-disk'?{verified:false,reason:'retry'}:undefined}]) {
  test(`Final Gate rejection blocks publication: ${JSON.stringify({type:config.type,alreadyBuilt:config.alreadyBuilt,retry:!!config.respond})}`,async()=>{
   const {calls,result}=await run({...config,approved:false});

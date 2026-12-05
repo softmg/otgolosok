@@ -28,6 +28,12 @@ export const meta = {
         maximum: 3,
         description: "Максимум попыток прохождения --phase early до возврата блокера (по умолчанию 2)",
       },
+      earlyStartRole: {
+        type: "string",
+        enum: ["worker", "visual", null],
+        nullable: true,
+        description: "Стартовая роль early при возобновлении: visual для остаточных raw-photo/composed-frame, по умолчанию worker",
+      },
       allowSecondSameDayAfterHours: {
         type: "integer",
         minimum: 1,
@@ -241,6 +247,7 @@ const ERROR_RULES = [
   ["fallback_quota", true, "selected model is at capacity|at capacity|individual quota|quota reached|quota_exceeded|quota limit|usage limit|account exhausted|upgrade your subscription|worker json response is corrupt:.*⚠"],
   ["fallback_worker_no_json", true, "corrective turns:\\s*(?:the worker did not return a json value|worker json response is corrupt:)"],
   ["non_fallback_schema", false, "bb_workflow_result|ajv|structured output|invalid submission|schema validation|output schema"],
+  ["fallback_compact_payload", true, "error running remote compact task:.*(?:\\b413\\b|payload too large|request entity too large)"],
   ["non_fallback_payload", false, "\\b413\\b|payload too large|request entity too large|context length exceeded|prompt too long"],
   ["non_fallback_auth", false, "\\b401\\b|\\b403\\b|unauthorized|unauthenticated|invalid api key|expired session|login required|auth_required"],
   ["non_fallback_config", false, "unsupported reasoning|unknown provider|model is absent|invalid model|not in live catalog|plain properties|must be a non-empty string literal|missing_executable"],
@@ -419,12 +426,16 @@ async function runRole(role, stepLabel, prompt, opts = {}) {
   const remaining = chain.slice();
   let lastErr = null;
   let attempts = 0;
+  let compactPayloadFailed = false;
 
   while (remaining.length > 0) {
     const spec = remaining.shift();
     const fam = inferFamily(spec);
     try {
-      const value = await invokeLiteralAgent(spec, prompt, stepLabel, opts.phase, opts.schema);
+      const retryPrompt = compactPayloadFailed && attempts > 0
+        ? `${prompt}\nПредыдущая сессия переполнила remote compact. Сначала проверь уже сохранённые на диске правки и валидность receipts штатными проверками; не повторяй выполненную работу без проверки. Не загружай историю или полные контакт-листы. Соблюдай PROV-01: точечный осмотр файлов, полный сериализованный запрос с историей, tools и base64 ниже 9 000 000 байт; если предел нельзя обеспечить, не отправляй.`
+        : prompt;
+      const value = await invokeLiteralAgent(spec, retryPrompt, stepLabel, opts.phase, opts.schema);
       modelAudit.push({
         step: stepLabel,
         role,
@@ -453,6 +464,9 @@ async function runRole(role, stepLabel, prompt, opts = {}) {
       log(`[${stepLabel}] (${role}) ${spec.provider}/${spec.model} [${fam}] failed (${cls.errorClass}): ${msg}`);
       if (!cls.allowFallback) {
         throw err;
+      }
+      if (cls.errorClass === "fallback_compact_payload") {
+        compactPayloadFailed = true;
       }
       attempts += 1;
       // При сбое квоты/capacity/транспорта ставим следующую ДРУГУЮ семью первой, чтобы не залипнуть на той же
@@ -1029,7 +1043,7 @@ if (!skipBuildToPublish) {
       lastEarlyReview.failedStages.length > 0 &&
       lastEarlyReview.failedStages.every((s) => s === "raw-photo" || s === "composed-frame");
 
-    let role = "worker";
+    let role = attempt === 1 && lastEarlyReview === null && args.earlyStartRole === "visual" ? "visual" : "worker";
     if (onlyVisualLeft) {
       role = "visual";
     } else if (attempt === maxEarlyAttempts && attempt > 1) {
@@ -1062,7 +1076,8 @@ if (!skipBuildToPublish) {
         `3. Собери/исправь пакет в data/daily/${date}/ и data/work/auto-${date}/ по [STATE-02](../../docs/instructions/episode-state.md#state-02), [STATE-03](../../docs/instructions/episode-state.md#state-03), соблюдая [ORCH-01](../../docs/instructions/orchestration.md#orch-01).`,
         "4. Запусти pre-gate по VERIFY-01:",
         `   node scripts/episode-pregate.mjs ${targetDir} --mode ${arch.planType}`,
-        "   Устрани блокеры и предупреждения SAFE-кадрирования штатного pre-gate по [VERIFY-01](../../docs/instructions/verification.md#verify-01) и [VIS-03](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-03); речь и имена сверяй с [EDIT-01](../../../otgolosok-shorts/assets/promo-review/editorial.md#edit-01), изображения с [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [VIS-02](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-02), [VIS-04](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-04). Перед composed-frame проверь глазами mobile-ui/sheet-*.jpg: на shot-0 (0–3 с) верх значимого объекта не должен заходить под верхнюю маску Shorts, а на всех планах предмет должен оставаться левее правой маски кнопок Shorts (X ≤ 78% с учётом scaleTo).",
+        "   Устрани блокеры и предупреждения SAFE-кадрирования штатного pre-gate по [VERIFY-01](../../docs/instructions/verification.md#verify-01) и [VIS-03](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-03); речь и имена сверяй с [EDIT-01](../../../otgolosok-shorts/assets/promo-review/editorial.md#edit-01), изображения с [VIS-01](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-01), [VIS-02](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-02), [VIS-04](../../../otgolosok-shorts/assets/promo-review/visual.md#vis-04). Перед composed-frame проверь глазами точечные mobile-ui/frame-*.jpg затронутых планов/границ и лишь необходимые mobile-ui/sheet-*.jpg: на shot-0 (0–3 с) верх значимого объекта не должен заходить под верхнюю маску Shorts, а на всех планах предмет должен оставаться левее правой маски кнопок Shorts (X ≤ 78% с учётом scaleTo).",
+        "   Компактный осмотр по [PROV-01](../../docs/instructions/providers-and-payloads.md#prov-01): не загружай в одну сессию несколько полных наборов mobile-ui/sheet-*.jpg разных итераций, особенно в Codex через airouter-pool. Один набор занимает около 7–10 МБ в base64; размер JPEG не равен размеру запроса. Удерживай размер полного сериализованного запроса с историей, инструкциями, tools, результатами и base64 ниже рабочего предела 9 000 000 байт с запасом на добавки клиента; абсолютный предел 10 000 000 байт. Если размер нельзя проверить или обеспечить, не отправляй; после 413 сначала уменьши тело, неизменённый запрос не повторяй.",
         `5. После зелёного pre-gate запусти штатную команду; бюджет и основания повтора определяет [ORCH-02](../../docs/instructions/orchestration.md#orch-02):`,
         arch.planType === "creative"
           ? `   node --env-file-if-exists=${shortsRoot}/.env --env-file-if-exists=${creativeRoot}/../otgolosok/.env scripts/preproduction-review.mjs ${workDir} --phase early`
