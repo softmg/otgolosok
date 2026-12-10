@@ -193,6 +193,72 @@ test("exhausted Codex pool demotes codex behind Antigravity/OpenCode across all 
   assert.ok(res.modelChains.worker.some((c) => c.provider === "codex"));
 });
 
+test("ready api-key alone does not keep codex healthy by default, but opt-in allowApiKeyFallback preserves codex priority", () => {
+  const apiKeyOnlyPool = {
+    accounts: [
+      { provider: "codex", kind: "oauth", enabled: true, status: "exhausted", limitWindows: [{ slot: "secondary", utilization: 1.0 }] },
+      { provider: "codex", kind: "oauth", enabled: true, status: "error", limitWindows: [] },
+      { provider: "codex", kind: "api-key", enabled: true, status: "ready", limitWindows: [] },
+    ],
+  };
+
+  const defaultHealth = assessCodexPoolHealth(apiKeyOnlyPool);
+  assert.equal(defaultHealth.healthy, false);
+  assert.equal(defaultHealth.freshOauthCount, 0);
+  assert.equal(defaultHealth.readyApiKeyCount, 1);
+  assert.equal(defaultHealth.reason, "codex_oauth_exhausted_only_api_key_ready");
+
+  const defaultRes = buildModelChains({
+    providers: SAMPLE_PROVIDERS,
+    modelsByProvider: SAMPLE_MODELS,
+    poolStatus: apiKeyOnlyPool,
+  });
+  assert.equal(defaultRes.demotedCodex, true);
+  assert.ok(defaultRes.warnings.some((w) => w.includes("codex_oauth_exhausted_only_api_key_ready")));
+  assert.equal(defaultRes.modelChains.worker[0].provider, "acp-antigravity");
+  assert.equal(defaultRes.modelChains.architect[0].provider, "acp-antigravity");
+  assert.equal(defaultRes.modelChains.reviewer[0].provider, "acp-antigravity");
+  assert.equal(defaultRes.modelChains.worker.at(-1).provider, "codex");
+
+  const optInHealth = assessCodexPoolHealth(apiKeyOnlyPool, { allowApiKeyFallback: true });
+  assert.equal(optInHealth.healthy, true);
+  assert.equal(optInHealth.reason, "codex_pool_api_key_fallback_allowed");
+
+  const optInRes = buildModelChains({
+    providers: SAMPLE_PROVIDERS,
+    modelsByProvider: SAMPLE_MODELS,
+    poolStatus: apiKeyOnlyPool,
+    allowApiKeyFallback: true,
+  });
+  assert.equal(optInRes.demotedCodex, false);
+  assert.equal(optInRes.modelChains.worker[0].provider, "codex");
+  assert.equal(optInRes.modelChains.architect[0].provider, "codex");
+});
+
+test("ready oauth account with rejected 5h primary window is not counted as fresh", () => {
+  const primaryBlockedPool = {
+    accounts: [
+      {
+        provider: "codex",
+        kind: "oauth",
+        enabled: true,
+        status: "ready",
+        limitWindows: [
+          { slot: "primary", utilization: 1.0, status: "rejected" },
+          { slot: "secondary", utilization: 0.16, status: "allowed" },
+        ],
+      },
+      { provider: "codex", kind: "api-key", enabled: true, status: "ready", limitWindows: [] },
+    ],
+  };
+
+  const health = assessCodexPoolHealth(primaryBlockedPool);
+  assert.equal(health.healthy, false);
+  assert.equal(health.readyOauthCount, 1);
+  assert.equal(health.freshOauthCount, 0);
+  assert.equal(health.readyApiKeyCount, 1);
+});
+
 test("unsupported reasoningLevel falls back to a supported level for the model", () => {
   const res = buildModelChains({
     providers: [{ id: "codex", available: true, reasoningLevels: [{ id: "low" }, { id: "medium" }] }],

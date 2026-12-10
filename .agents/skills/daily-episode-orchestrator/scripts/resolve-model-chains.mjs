@@ -63,9 +63,14 @@ export function inferModelFamily(provider, model) {
 
 /**
  * Оценивает состояние пула Codex (`bb airouter-pool status --json`).
+ * По умолчанию API-ключ Airouter (`kind: "api-key"`) не считается достаточным
+ * признаком здорового Codex-пула: при исчерпании OAuth-подписок `codex`
+ * понижается ниже Antigravity/OpenCode (оставаясь последним фолбэком),
+ * чтобы не расходовать общий API-ключ Airouter. Передайте
+ * `{ allowApiKeyFallback: true }`, чтобы явно разрешить считать `api-key` здоровым.
  * Возвращает { healthy, readyOauthCount, freshOauthCount, readyApiKeyCount, reason }.
  */
-export function assessCodexPoolHealth(poolStatus) {
+export function assessCodexPoolHealth(poolStatus, { allowApiKeyFallback = false } = {}) {
   if (!poolStatus || !Array.isArray(poolStatus.accounts)) {
     return {
       healthy: true,
@@ -102,15 +107,19 @@ export function assessCodexPoolHealth(poolStatus) {
     if (acc.kind === "oauth") {
       readyOauthCount += 1;
       const windows = Array.isArray(acc.limitWindows) ? acc.limitWindows : [];
+      const primary = windows.find((w) => w && w.slot === "primary");
+      const primaryBlocked =
+        primary?.status === "rejected" ||
+        (typeof primary?.utilization === "number" && primary.utilization >= 1);
       const weekly = windows.find((w) => w && w.slot === "secondary");
       const util = typeof weekly?.utilization === "number" ? weekly.utilization : 0;
-      if (util < CODEX_WEEKLY_DEGRADED_THRESHOLD) {
+      if (!primaryBlocked && util < CODEX_WEEKLY_DEGRADED_THRESHOLD) {
         freshOauthCount += 1;
       }
     }
   }
 
-  if (freshOauthCount > 0 || readyApiKeyCount > 0) {
+  if (freshOauthCount > 0) {
     return {
       healthy: true,
       readyOauthCount,
@@ -120,15 +129,29 @@ export function assessCodexPoolHealth(poolStatus) {
     };
   }
 
+  if (allowApiKeyFallback && readyApiKeyCount > 0) {
+    return {
+      healthy: true,
+      readyOauthCount,
+      freshOauthCount,
+      readyApiKeyCount,
+      reason: "codex_pool_api_key_fallback_allowed",
+    };
+  }
+
+  let reason = "no_ready_codex_accounts_in_pool";
+  if (readyOauthCount > 0) {
+    reason = "all_ready_codex_oauth_near_weekly_limit";
+  } else if (readyApiKeyCount > 0) {
+    reason = "codex_oauth_exhausted_only_api_key_ready";
+  }
+
   return {
     healthy: false,
     readyOauthCount,
     freshOauthCount,
     readyApiKeyCount,
-    reason:
-      readyOauthCount > 0
-        ? "all_ready_codex_oauth_near_weekly_limit"
-        : "no_ready_codex_accounts_in_pool",
+    reason,
   };
 }
 
@@ -164,6 +187,7 @@ function resolveReasoningLevel(candidateLevel, modelMeta) {
  * @param {Record<string, Array>} params.modelsByProvider - карта providerId -> массив моделей
  * @param {object|null} params.poolStatus - результат `bb airouter-pool status --json`
  * @param {boolean} [params.preferNonCodex=false] - сдвинуть codex в конец цепочек
+ * @param {boolean} [params.allowApiKeyFallback=false] - считать готовый api-key достаточным для здорового Codex-пула
  * @param {Record<string, Array>} [params.roleChains=DEFAULT_ROLE_CHAINS]
  */
 export function buildModelChains({
@@ -171,6 +195,7 @@ export function buildModelChains({
   modelsByProvider,
   poolStatus = null,
   preferNonCodex = false,
+  allowApiKeyFallback = false,
   roleChains = DEFAULT_ROLE_CHAINS,
 }) {
   const warnings = [];
@@ -182,7 +207,7 @@ export function buildModelChains({
     }
   }
 
-  const codexHealth = assessCodexPoolHealth(poolStatus);
+  const codexHealth = assessCodexPoolHealth(poolStatus, { allowApiKeyFallback });
   const demoteCodex = Boolean(preferNonCodex || !codexHealth.healthy);
   if (!codexHealth.healthy) {
     warnings.push(`Codex pool degraded (${codexHealth.reason}): demoting codex models behind Antigravity/OpenCode`);
@@ -252,7 +277,11 @@ function runBbJson(args, warnings, label) {
   }
 }
 
-export function resolveLiveModelChains({ environmentId, preferNonCodex = false } = {}) {
+export function resolveLiveModelChains({
+  environmentId,
+  preferNonCodex = false,
+  allowApiKeyFallback = false,
+} = {}) {
   const runtimeWarnings = [];
   const envArgs = environmentId ? ["--environment", environmentId] : [];
   const providers = runBbJson(["provider", "list", ...envArgs, "--json"], runtimeWarnings, "bb provider list") || [];
@@ -282,6 +311,7 @@ export function resolveLiveModelChains({ environmentId, preferNonCodex = false }
     modelsByProvider,
     poolStatus,
     preferNonCodex,
+    allowApiKeyFallback,
   });
 
   return {
@@ -295,6 +325,7 @@ function parseCliArgs(argv) {
   const opts = {
     environmentId: process.env.BB_ENVIRONMENT_ID || "",
     preferNonCodex: false,
+    allowApiKeyFallback: false,
     json: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -304,6 +335,8 @@ function parseCliArgs(argv) {
       i += 1;
     } else if (a === "--prefer-non-codex") {
       opts.preferNonCodex = true;
+    } else if (a === "--allow-api-key-fallback") {
+      opts.allowApiKeyFallback = true;
     } else if (a === "--json") {
       opts.json = true;
     }

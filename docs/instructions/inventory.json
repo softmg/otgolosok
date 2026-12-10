@@ -2755,29 +2755,29 @@
     },
     {
       "path": ".agents/skills/daily-episode-orchestrator/scripts/resolve-model-chains.mjs",
-      "sha256": "ce771bd8373a79443d70b90f50cc1ea143d9a53566e39702f579bcd2188f6234",
-      "bytes": 12386,
+      "sha256": "6b41a4cbd1d76dfcf957eb386dd53bce4ac74123ea4b48f51921cd40d3c6000a",
+      "bytes": 13850,
       "repo": "otgolosok",
       "role": "tool-procedure",
       "decision": "non-normative",
       "normativeCandidates": [],
       "reason": "Скрипт разрешает цепочки моделей по доступному каталогу и фильтрует провайдеры для ролей workflow.",
       "review": {
-        "sha256": "9107f85504625eec0deffd6d00e0091ec1649a0511108ce6df7370acd6e5608d",
+        "sha256": "6b41a4cbd1d76dfcf957eb386dd53bce4ac74123ea4b48f51921cd40d3c6000a",
         "method": "parallel-semantic-audit-wfr_de512766"
       }
     },
     {
       "path": ".agents/skills/daily-episode-orchestrator/scripts/resolve-model-chains.test.mjs",
-      "sha256": "58342d8ed96df4e636c5abdbae1196046201b63cda0863a34a48383b1e21f98c",
-      "bytes": 9557,
+      "sha256": "e08f635458fd1ec377643df1d28afa531aa2ce3e3b61e1e5f99f935e46bab384",
+      "bytes": 14576,
       "repo": "otgolosok",
       "role": "tool-procedure",
       "decision": "non-normative",
       "normativeCandidates": [],
       "reason": "Файл содержит автоматические проверки построения цепочек моделей и соответствия literal-вызовам workflow.",
       "review": {
-        "sha256": "973ca5c2c534dbee37a5f336e626eb39166b26b49229ab6721b0243346ad3716",
+        "sha256": "e08f635458fd1ec377643df1d28afa531aa2ce3e3b61e1e5f99f935e46bab384",
         "method": "parallel-semantic-audit-wfr_de512766"
       }
     },
