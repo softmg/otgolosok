@@ -3,3 +3,4 @@ scripts/verify-production-tls.sh text eol=lf
 scripts/morning-check.sh text eol=lf
 *.css text eol=lf
 backend/builtin-routes.mjs text eol=lf
+.agents/skills/daily-episode-orchestrator/scripts/*.mjs text eol=lf
